@@ -113,8 +113,17 @@ wm_status wm_render(wm_context *context, wm_framebuffer *framebuffer);
 
 void wm_canvas_fill(wm_canvas *canvas, wm_rect rect, wm_color color);
 void wm_canvas_frame(wm_canvas *canvas, wm_rect rect, wm_color color);
-/* Draw at canvas-local coordinates, clipped to both canvas->clip and the
- * framebuffer. Fully clipped icons succeed without reading source pixels. */
+/*
+ * Blit an icon at canvas-local x/y; origin_x/origin_y map that position into
+ * framebuffer coordinates. clip is also in framebuffer coordinates. The
+ * renderer intersects the icon with both clip and the logical framebuffer;
+ * valid fully clipped and empty-clip draws succeed without reading source
+ * pixels. The caller must provide valid immutable icon storage as documented
+ * in retro_icon.h and writable framebuffer storage for at least
+ * stride_pixels * height wm_pixel elements. Arithmetic checks cannot verify
+ * either allocation length. Invalid descriptors, framebuffer geometry or
+ * negative clip dimensions return WM_ERROR_ARGUMENT.
+ */
 wm_status wm_canvas_icon(wm_canvas *canvas, int32_t x, int32_t y,
                          const icon_t *icon, wm_color foreground);
 void wm_canvas_text(wm_canvas *canvas, int32_t x, int32_t y,
