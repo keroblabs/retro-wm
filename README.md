@@ -119,9 +119,9 @@ platform/sdl/sdl_host       Future RISC-V adapter
        +---- wm_event / framebuffer ----+
                          |
               application event loop
-              /                    \
+              /                    \\
       demo_app (replaceable)       ui_context
-      content and commands        /                \
+      content and commands        /                \\
                             wm_context         rm_context
 ```
 
@@ -249,20 +249,29 @@ composition. Fields are now accessed through `theme.desktop`, `theme.window`,
 
 `wm_context` now owns a fixed array of 16 desktop entries. The appended context
 member and appended `wm_theme.icon` group preserve the order of earlier public
-aggregate members; initialize contexts with `wm_init` and themes with one of the
-theme factories. Icon IDs are nonzero, monotonically allocated per context, and
-belong to a separate namespace from window IDs. The application action ID is
-opaque to the toolkit and is returned unchanged by `wm_desktop_get_icon_action`.
+aggregate members. This preserves member ordering, but does not make old
+positional aggregate initializers a safe initialization path: in C, omitted
+trailing members are zero-initialized, and strict `-Wextra -Werror` builds may
+reject such initializers with `-Wmissing-field-initializers`. A zero-filled
+`wm_context.desktop` has no initialized dimensions or ID counter, and a
+zero-filled `wm_theme.icon` does not contain the preset colours. Initialize
+contexts with `wm_init` and themes with `wm_theme_colour()` or
+`wm_theme_monochrome()`; migrate legacy positional initializers to those APIs.
+
+Icon IDs are nonzero, monotonically allocated per context, and belong to a
+separate namespace from window IDs. The application action ID is opaque to the
+toolkit and is returned unchanged by `wm_desktop_get_icon_action`.
 
 Register with `wm_desktop_add_icon`, update an existing entry with
 `wm_desktop_replace_icon`, and remove it with `wm_desktop_remove_icon`. The
 image descriptor is copied, but its immutable `icon_pixels` storage is borrowed
 until the entry is removed or the context is destroyed. The caption is copied
-into a 32-byte entry field, so it must contain 1 to 31 bytes including no
-terminator in that count. Resources must be exactly 64x64 and use one of the
-existing 1bpp, RGB565, or RGB888 formats. Invalid descriptors return
-`WM_ERROR_ARGUMENT`; a full collection or a display without a fitting slot
-returns `WM_ERROR_CAPACITY` without creating an entry.
+into a 32-byte entry field and must contain 1 to 31 non-NUL bytes. Carriage
+returns and line feeds are rejected; spaces are the only wrapping separators.
+Resources must be exactly 64x64 and use one of the existing 1bpp, RGB565, or
+RGB888 formats. Invalid descriptors return `WM_ERROR_ARGUMENT`; a full
+collection or a display without a fitting slot returns `WM_ERROR_CAPACITY`
+without creating an entry.
 
 The content rectangle is 64x96: a 64x64 image followed by a 64x32 caption band.
 The default first content origin is `x = width - 96`, `y = height - 128` in the
@@ -341,7 +350,7 @@ bars always use this font; their widths and vertical padding follow
 `WM_TEXT_WIDTH` and `WM_TEXT_HEIGHT`. Use `wm_canvas_text_font` with
 `&font_c8x14` or `&font_c12x20` to select a font for client content. The demo
 uses 12x20 client text. Characters advance by the selected font width, and
-newlines advance by its height plus four pixels. Bytes outside `0x20`–`0x7f`
+newlines advance by its height plus four pixels. Bytes outside `0x20`-`0x7f`
 use a question mark; this is not a Unicode text renderer.
 
 Each 8x14 glyph occupies 56 bytes: four bytes per row, top to bottom, with the
@@ -416,8 +425,7 @@ ctest --test-dir build-core --output-on-failure
 For host-side memory/undefined-behavior checks:
 
 ```sh
-cmake -S . -B build-sanitize -DRETRO_WM_BUILD_DEMO=OFF \
-  -DRETRO_WM_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
+cmake -S . -B build-sanitize -DRETRO_WM_BUILD_DEMO=OFF -DRETRO_WM_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-sanitize
 ctest --test-dir build-sanitize --output-on-failure
 ```

@@ -37,6 +37,7 @@ wm_theme wm_theme_colour(void)
     const wm_color light = WM_RGB(245, 241, 224);
     const wm_color blue = WM_RGB(42, 100, 132);
     const wm_color white = WM_RGB(255, 255, 255);
+    const wm_color black = WM_RGB(0, 0, 0);
     return (wm_theme){
         .desktop = {
             .background = WM_RGB(64, 64, 208),
@@ -60,7 +61,7 @@ wm_theme wm_theme_colour(void)
         },
         .icon = {
             .selection_background = white,
-            .caption_text = dark, .selected_caption_text = dark,
+            .caption_text = dark, .selected_caption_text = black,
             .one_bit_foreground = dark
         }
     };

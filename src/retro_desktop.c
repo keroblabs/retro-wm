@@ -59,6 +59,10 @@ static bool make_candidate(const wm_desktop_icon_desc *desc,
     size_t caption_length = 0;
     while (caption_length < WM_DESKTOP_ICON_CAPTION_CAPACITY &&
            desc->caption[caption_length] != '\0') {
+        if (desc->caption[caption_length] == '\r' ||
+            desc->caption[caption_length] == '\n') {
+            return false;
+        }
         ++caption_length;
     }
     if (caption_length == 0 ||

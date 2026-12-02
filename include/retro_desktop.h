@@ -37,7 +37,7 @@ typedef uint32_t wm_icon_id;
 typedef struct {
     /* The descriptor is copied; its icon_pixels storage remains borrowed. */
     const icon_t *image;
-    /* Caption bytes are copied into the desktop entry. */
+    /* Caption bytes are copied; captions must be 1-31 bytes and contain no CR or LF. */
     const char *caption;
     uint32_t action_id;
 } wm_desktop_icon_desc;
