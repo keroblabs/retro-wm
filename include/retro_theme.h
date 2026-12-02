@@ -26,10 +26,18 @@ typedef struct {
 } wm_outline_colours;
 
 typedef struct {
+    wm_color selection_background;
+    wm_color caption_text, selected_caption_text;
+    wm_color one_bit_foreground;
+} wm_icon_colours;
+
+typedef struct {
     wm_desktop_colours desktop;
     wm_window_colours window;
     wm_menu_colours menu;
     wm_outline_colours outline;
+    /* Appended so earlier positional aggregate members retain their order. */
+    wm_icon_colours icon;
 } wm_theme;
 
 wm_theme wm_theme_monochrome(void);

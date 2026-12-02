@@ -90,7 +90,7 @@ const char *wm_status_string(wm_status status)
     case WM_OK: return "success";
     case WM_ERROR_ARGUMENT: return "invalid argument";
     case WM_ERROR_NOT_FOUND: return "window not found";
-    case WM_ERROR_CAPACITY: return "window or identifier capacity exhausted";
+    case WM_ERROR_CAPACITY: return "window, icon, or identifier capacity exhausted";
     }
     return "unknown window-manager status";
 }
@@ -105,6 +105,9 @@ wm_status wm_init(wm_context *context, int32_t width, int32_t height)
     context->height = height;
     context->next_id = 1;
     context->theme = wm_theme_colour();
+    context->desktop.width = width;
+    context->desktop.height = height;
+    context->desktop.next_id = 1;
     context->dirty = true;
     return WM_OK;
 }
@@ -635,6 +638,10 @@ wm_status wm_render(wm_context *context, wm_framebuffer *framebuffer)
             row[x] = ((x ^ y) & 1) == 0 ? background : alternate;
         }
     }
+    wm_status status = wm_desktop_render(&context->desktop, framebuffer,
+                                         &context->theme);
+    if (status != WM_OK) return status;
+
     for (size_t i = 0; i < context->count; ++i) {
         const wm_window *window = find_window(context, context->order[i]);
         assert(window != NULL);

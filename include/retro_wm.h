@@ -5,6 +5,7 @@
 #include "retro_theme.h"
 #include "retro_font.h"
 #include "retro_icon.h"
+#include "retro_desktop.h"
 
 enum {
     WM_MAX_WINDOWS = 8,
@@ -77,7 +78,7 @@ typedef struct {
 } wm_window;
 
 /* Exposed for static allocation; applications should use the API below. */
-typedef struct {
+typedef struct wm_context {
     int32_t width, height;
     wm_theme theme;
     wm_window windows[WM_MAX_WINDOWS];
@@ -90,6 +91,8 @@ typedef struct {
     int32_t press_x, press_y;
     wm_rect original, pending;
     bool close_armed;
+    /* Appended to preserve earlier positional aggregate member order. */
+    wm_desktop desktop;
 } wm_context;
 
 wm_status wm_init(wm_context *context, int32_t width, int32_t height);

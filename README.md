@@ -6,8 +6,9 @@ assembly, and does not include Apple II fonts, icons, binaries, or resources.
 
 The initial scope is overlapping windows, activation, captured pointer input,
 outline dragging/resizing, close-button tracking, keyboard window switching,
-repainting exposed content, and a desktop-style drop-down menu bar. Widgets,
-submenus, scrolling, text entry, and exact MGTK compatibility are not implemented.
+repainting exposed content, a fixed-capacity desktop icon layer, and a
+desktop-style drop-down menu bar. Widgets, submenus, scrolling, text entry, and
+exact MGTK compatibility are not implemented.
 
 ## Build and run
 
@@ -119,7 +120,7 @@ platform/sdl/sdl_host       Future RISC-V adapter
                          |
               application event loop
               /                    \
-      demo_app (replaceable)       ui_context (reusable)
+      demo_app (replaceable)       ui_context
       content and commands        /                \
                             wm_context         rm_context
 ```
@@ -138,6 +139,9 @@ state, and no toolkit API knows the demo's menu command IDs.
   colour/monochrome presets, separate from renderer implementations.
 * [include/retro_wm.h](include/retro_wm.h): public C API and statically allocated
   window-manager context.
+* [include/retro_desktop.h](include/retro_desktop.h) and
+  [src/retro_desktop.c](src/retro_desktop.c): fixed-capacity desktop icon storage,
+  layout, captions, selection appearance, and painting beneath windows.
 * [src/retro_wm.c](src/retro_wm.c): window state, nonblocking interactions,
   software painting, and packed 4-bit ASCII font rendering.
 * [include/retro_font.h](include/retro_font.h),
@@ -161,7 +165,8 @@ state, and no toolkit API knows the demo's menu command IDs.
   state objects together; it contains no SDL calls or widget implementation.
 * [examples/demo_smoke.c](examples/demo_smoke.c): demo-specific SDL event injection
   and assertions, separate from application and platform code.
-* [tests/test_wm.c](tests/test_wm.c): SDL-free window, menu and composition tests.
+* [tests/test_wm.c](tests/test_wm.c) and [tests/test_desktop.c](tests/test_desktop.c):
+  SDL-free window, menu, desktop icon, and composition tests.
 
 The core has no SDL, operating-system, clock, interrupt, heap-allocation, or
 CPU-specific calls. It uses standard C memory/string routines. Window records
@@ -178,11 +183,15 @@ and replace `demo_app.c/.h` with your own application. Keep `retro_wm`,
    with the host framebuffer and your application's menu descriptors.
 3. Use `wm_` functions on `ui.windows` and `rm_` functions on `ui.menus`. These
    are explicitly exposed component handles, not duplicated wrapper APIs.
-4. Dispatch normalized input through `ui_handle_event`. It returns opaque menu
+4. Use the `wm_desktop_` API on `ui.windows` to register icons and query their
+   desktop-local content rectangles and application action IDs. Selection is
+   programmatic in this layer; pointer hit testing and activation are not part
+   of the desktop collection.
+5. Dispatch normalized input through `ui_handle_event`. It returns opaque menu
    command IDs, menu-consumption state and window-change notifications. Execute
    application commands yourself; do not interpret shortcuts when
    `menu_consumed` is true.
-5. Translate host quit/repaint notifications in the entry point. Synchronize
+6. Translate host quit/repaint notifications in the entry point. Synchronize
    native capture using `ui_has_capture`, render when `ui_needs_repaint`, and
    present the framebuffer through `sdl_host_present`.
 
@@ -213,6 +222,7 @@ groups so unrelated UI elements no longer share a colour setting:
 | `window` | Frame, client background, active/inactive title backgrounds and title text |
 | `menu` | Bar background/text, active bar background/text, drop-down background/text, selected item background/text, border, separator and shadow |
 | `outline` | Foreground and alternate colour for drag/resize outlines |
+| `icon` | Selection fill, normal/selected caption text and 1bpp image foreground |
 
 Menu-bar and drop-down backgrounds are **independent fields**. Both initially
 use the existing cream colour; menu selections and active window titles likewise
@@ -233,14 +243,51 @@ if (status != WM_OK) {
 
 Applying a theme schedules repainting of both windows and menus through the UI
 composition. Fields are now accessed through `theme.desktop`, `theme.window`,
-`theme.menu`, and `theme.outline`, replacing the old flat field names.
+`theme.menu`, `theme.outline`, and `theme.icon`, replacing the old flat field names.
 
-Application content is intentionally separate: `demo_colours` owns the demo's
-panel backgrounds, text and sample-bar fills. Paint callbacks read that struct,
-not hardcoded colours. The demo's View/C controls switch both the toolkit preset
-and its application palette. No demo-specific colours are built into the toolkit.
-After editing application palette values directly, call `ui_invalidate` to
-repaint client content, just as for other application-state changes.
+### Desktop icons
+
+`wm_context` now owns a fixed array of 16 desktop entries. The appended context
+member and appended `wm_theme.icon` group preserve the order of earlier public
+aggregate members; initialize contexts with `wm_init` and themes with one of the
+theme factories. Icon IDs are nonzero, monotonically allocated per context, and
+belong to a separate namespace from window IDs. The application action ID is
+opaque to the toolkit and is returned unchanged by `wm_desktop_get_icon_action`.
+
+Register with `wm_desktop_add_icon`, update an existing entry with
+`wm_desktop_replace_icon`, and remove it with `wm_desktop_remove_icon`. The
+image descriptor is copied, but its immutable `icon_pixels` storage is borrowed
+until the entry is removed or the context is destroyed. The caption is copied
+into a 32-byte entry field, so it must contain 1 to 31 bytes including no
+terminator in that count. Resources must be exactly 64x64 and use one of the
+existing 1bpp, RGB565, or RGB888 formats. Invalid descriptors return
+`WM_ERROR_ARGUMENT`; a full collection or a display without a fitting slot
+returns `WM_ERROR_CAPACITY` without creating an entry.
+
+The content rectangle is 64x96: a 64x64 image followed by a 64x32 caption band.
+The default first content origin is `x = width - 96`, `y = height - 128` in the
+window-manager framebuffer. For a `ui_context`, that framebuffer begins below
+the 28-pixel menu bar, so its local y coordinate is offset by the bar when
+viewed on the full screen. Additional slots fill bottom-to-top, then left, at
+80-pixel column and 112-pixel row pitches. The full 8-pixel selection halo must
+fit on-screen; otherwise registration fails rather than creating an invisible
+entry. The selected fill is 80x112 at content origin `(-8,-8)` and does not
+shift the image or caption.
+
+Captions use C8x14 text, centered and clipped to the caption band. A caption of
+up to eight bytes is centered vertically on one line. Longer captions wrap at
+spaces when possible; an overlong word is split to fit. At most two lines of
+eight bytes are shown, and remaining text is truncated. Thus `Floppy Disk`
+wraps into the two centered lines `Floppy` and `Disk`. Normal and selected
+caption colors, the white default selection fill, and the 1bpp foreground are
+independent theme fields. `wm_desktop_set_selected_icon` and
+`wm_desktop_get_selected_icon` provide programmatic selection only; this layer
+does not handle pointer input, hit testing, timing, or activation.
+
+`wm_render` paints the checkerboard, icons, windows, and existing interaction
+outline in that order. The UI then paints menus above the entire scene. Full-frame
+repainting therefore restores icons and captions when windows move, resize, or
+close without adding a compositor or framebuffer.
 
 ### Input and lifecycle
 
@@ -272,8 +319,8 @@ objects; debug builds assert those preconditions.
 
 The caller supplies at least `stride_pixels * height` elements of `wm_pixel`.
 Use `sizeof(wm_pixel)` for allocation and byte-pitch calculations; it is two
-bytes in RGB565 builds or four in RGB888 builds. Pixel words use native byte
-order. Stride is in **pixels**, can exceed width, and padding is not modified.
+bytes in RGB565 builds or four in RGB888 builds. Stride is in **pixels**, can
+exceed width, and padding is not modified.
 Drawing APIs accept logical `wm_color` values and perform storage conversion,
 so clients and themes do not need format-specific colour definitions.
 Use `wm_color_to_pixel` when writing framebuffer pixels directly; do not cast

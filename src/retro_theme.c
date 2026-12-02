@@ -22,6 +22,11 @@ wm_theme wm_theme_monochrome(void)
         },
         .outline = {
             .foreground = black, .alternate = white
+        },
+        .icon = {
+            .selection_background = white,
+            .caption_text = black, .selected_caption_text = black,
+            .one_bit_foreground = black
         }
     };
 }
@@ -52,6 +57,11 @@ wm_theme wm_theme_colour(void)
         },
         .outline = {
             .foreground = WM_RGB(255, 215, 72), .alternate = dark
+        },
+        .icon = {
+            .selection_background = white,
+            .caption_text = dark, .selected_caption_text = dark,
+            .one_bit_foreground = dark
         }
     };
 }

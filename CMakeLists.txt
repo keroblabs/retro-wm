@@ -55,8 +55,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_library(retro_wm STATIC
-    src/retro_wm.c src/retro_icon.c src/retro_menu.c src/retro_ui.c src/retro_theme.c
-    src/retro_font_c8x14.c src/retro_font_c12x20.c)
+    src/retro_wm.c src/retro_icon.c src/retro_desktop.c src/retro_menu.c
+    src/retro_ui.c src/retro_theme.c src/retro_font_c8x14.c src/retro_font_c12x20.c)
 target_include_directories(retro_wm PUBLIC include)
 target_link_libraries(retro_wm PUBLIC retro_build_options)
 
@@ -91,6 +91,10 @@ if(BUILD_TESTING)
     add_executable(retro_icon_tests tests/test_icon.c)
     target_link_libraries(retro_icon_tests PRIVATE retro_wm)
     add_test(NAME icon_renderer COMMAND retro_icon_tests)
+
+    add_executable(retro_desktop_tests tests/test_desktop.c)
+    target_link_libraries(retro_desktop_tests PRIVATE retro_wm)
+    add_test(NAME desktop_icons COMMAND retro_desktop_tests)
 
     if(RETRO_WM_BUILD_DEMO)
         add_test(NAME sdl_smoke COMMAND retro_wm_demo --smoke-test)
